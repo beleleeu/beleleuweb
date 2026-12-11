@@ -731,3 +731,7 @@ html:has(body.mode-glass), body.mode-glass { background: transparent; }
 
 .v-area { height: 110px; padding: 8px 10px; resize: vertical; line-height: 1.5; }
 select.v-input { cursor: pointer; }
+
+/* barra de título própria: controles do Windows na linha das abas */
+.tabs-row { -webkit-app-region: drag; padding-right: 146px; }
+.tabs-row .brand-mark, .tabs-row .tab, .tabs-row .new-tab, .tabs-row button, .tabs-row input { -webkit-app-region: no-drag; }

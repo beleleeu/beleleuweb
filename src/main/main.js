@@ -27,6 +27,9 @@ const { ElectronBlocker, fromElectronDetails } = require('@ghostery/adblocker-el
 const HOME_PATH = path.join(__dirname, '../renderer/home.html');
 const HOME_URL = pathToFileURL(HOME_PATH).href;
 const ERROR_URL = pathToFileURL(path.join(__dirname, '../renderer/error.html')).href;
+const VIBE_URL = pathToFileURL(path.join(__dirname, '../renderer/vibe.html')).href;
+const vibe = require('./vibe');
+const vibeAllowed = new Set();
 const PRIVATE_PARTITION = 'beleleu-private';
 const HISTORY_LIMIT = 3000;
 const SUSPEND_SCAN_MS = 30000;
@@ -65,8 +68,12 @@ function isErrorPage(url) {
   return typeof url === 'string' && url.startsWith(ERROR_URL);
 }
 
+function isVibePage(url) {
+  return typeof url === 'string' && url.startsWith(VIBE_URL);
+}
+
 function logicalUrl(url) {
-  if (!isErrorPage(url)) return url;
+  if (!isErrorPage(url) && !isVibePage(url)) return url;
   try {
     return new URL(url).searchParams.get('u') || '';
   } catch {
@@ -126,6 +133,10 @@ function applyWindowMaterial() {
     console.error('material', error.message);
   }
   win.setBackgroundColor(glass ? '#00000000' : effectiveTheme() === 'dark' ? '#000000' : '#f5f5f3');
+  try {
+    const dark = effectiveTheme() === 'dark';
+    win.setTitleBarOverlay({ color: glass ? '#00000000' : dark ? '#000000' : '#efefec', symbolColor: dark ? '#e8e8e8' : '#1a1a1a', height: 40 });
+  } catch {}
 }
 
 function syncViewBackground(tab) {
@@ -558,8 +569,48 @@ function wireView(tab) {
   });
 
   wc.on('will-navigate', (event, url) => {
+    let bw = null;
+    try { bw = new URL(url); } catch {}
+    if (bw && bw.protocol === 'bw:' && (bw.hostname === 'allow' || bw.hostname === 'leave')) {
+      event.preventDefault();
+      if (!isVibePage(wc.getURL())) return;
+      if (bw.hostname === 'leave') return void loadInTab(tab, homeUrl());
+      try {
+        const target = new URL(bw.searchParams.get('u') || '');
+        if (/^https?:$/.test(target.protocol)) {
+          vibeAllowed.add(target.hostname);
+          loadInTab(tab, target.href);
+        }
+      } catch {}
+      return;
+    }
     const ok = url.startsWith('http://') || url.startsWith('https://') || isHome(url);
     if (!ok) event.preventDefault();
+  });
+
+  let vibeRun = 0;
+  wc.on('did-finish-load', () => {
+    if (!getSettings().filters.aiSites) return;
+    const url = wc.getURL();
+    if (!/^https?:/i.test(url)) return;
+    let host = '';
+    try {
+      host = new URL(url).hostname;
+    } catch {
+      return;
+    }
+    if (vibeAllowed.has(host) || isLocalHost(host)) return;
+    const run = ++vibeRun;
+    setTimeout(async () => {
+      if (run !== vibeRun || wc.isDestroyed() || wc.getURL() !== url || !getSettings().filters.aiSites) return;
+      try {
+        const hits = vibe.cleanSignals(await wc.executeJavaScript(vibe.detectCode(LOW_END ? 500 : 1200), false));
+        if (hits.length < vibe.THRESHOLD || run !== vibeRun || wc.isDestroyed() || wc.getURL() !== url) return;
+        const q = new URLSearchParams({ u: url, theme: effectiveTheme() });
+        for (const id of hits) q.append('l', vibe.LABELS[id]);
+        wc.loadURL(`${VIBE_URL}?${q.toString()}`).catch(() => {});
+      } catch {}
+    }, 1800);
   });
 
   wc.on('will-attach-webview', event => event.preventDefault());
@@ -576,6 +627,7 @@ function wireView(tab) {
     tab.url = isHome(currentUrl) ? '' : currentUrl;
     tab.title = isHome(currentUrl) ? 'Nova aba' : (wc.getTitle() || tab.url || 'beleleuweb');
     if (isErrorPage(wc.getURL())) tab.title = 'Não foi possível abrir a página';
+    if (isVibePage(wc.getURL())) tab.title = 'Alerta de site feito por IA';
     tab.lastActive = Date.now();
     publish();
     if (!tab.isPrivate) {
@@ -585,7 +637,7 @@ function wireView(tab) {
   });
 
   wc.on('page-title-updated', (_event, title) => {
-    if (!isHome(wc.getURL()) && !isErrorPage(wc.getURL())) {
+    if (!isHome(wc.getURL()) && !isErrorPage(wc.getURL()) && !isVibePage(wc.getURL())) {
       tab.title = title || tab.title;
       publish();
     }
@@ -974,6 +1026,8 @@ function createWindow() {
     icon: path.join(__dirname, '../../assets/icon.png'),
     backgroundColor: effectiveTheme() === 'dark' ? '#000000' : '#f5f5f3',
     autoHideMenuBar: true,
+    titleBarStyle: 'hidden',
+    titleBarOverlay: { color: effectiveTheme() === 'dark' ? '#000000' : '#efefec', symbolColor: effectiveTheme() === 'dark' ? '#e8e8e8' : '#1a1a1a', height: 40 },
     webPreferences: {
       preload: path.join(__dirname, '../preload/preload.js'),
       contextIsolation: true,

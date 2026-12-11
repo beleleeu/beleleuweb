@@ -1327,6 +1327,11 @@ function renderSettings() {
   privacyGroup.appendChild(cleanRow);
   root.appendChild(privacyGroup);
 
+  const filtersGroup = groupBlock('Filtros');
+  filtersGroup.appendChild(switchRow('Alertar sobre sites feitos por IA', 'Mostra um aviso quando a página tem 5 ou mais sinais comuns de sites “vibecodados”. É uma estimativa e pode errar.', settings.filters && settings.filters.aiSites,
+    value => patchSettings({ filters: { aiSites: value } })));
+  root.appendChild(filtersGroup);
+
   const downloadsGroup = groupBlock('Downloads');
   downloadsGroup.appendChild(switchRow('Perguntar onde salvar cada arquivo', null, settings.downloads.askWhereToSave,
     value => patchSettings({ downloads: { ...settings.downloads, askWhereToSave: value } })));

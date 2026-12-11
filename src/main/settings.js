@@ -29,6 +29,9 @@ const DEFAULTS = {
     trimReferrer: true,
     clearOnExit: false
   },
+  filters: {
+    aiSites: false
+  },
   downloads: {
     askWhereToSave: false
   }
@@ -76,6 +79,9 @@ function normalize(input) {
       blockThirdPartyCookies: d.privacy.blockThirdPartyCookies !== false,
       trimReferrer: d.privacy.trimReferrer !== false,
       clearOnExit: d.privacy.clearOnExit === true
+    },
+    filters: {
+      aiSites: Boolean(d.filters) && d.filters.aiSites === true
     },
     downloads: {
       askWhereToSave: d.downloads.askWhereToSave === true

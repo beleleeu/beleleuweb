@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Alerta de site feito por IA</title>
+<style>
+  body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;font:15px/1.5 "Segoe UI",system-ui,sans-serif;background:#f5f5f3;color:#1d1f23}
+  body.dark{background:#000;color:#ececec}
+  main{max-width:560px;padding:32px}
+  h1{font-size:22px;margin:0 0 8px}
+  p{margin:6px 0;opacity:.8}
+  code{word-break:break-all;opacity:.95}
+  ul{margin:14px 0 4px;padding-left:20px;opacity:.9}
+  li{margin:3px 0}
+  .row{display:flex;gap:10px;margin-top:22px;flex-wrap:wrap}
+  a{display:inline-block;padding:9px 18px;border-radius:6px;text-decoration:none;border:1px solid currentColor;color:inherit}
+  a.go{background:#e8742a;border-color:#e8742a;color:#1a0d02;font-weight:600}
+</style>
+</head>
+<body>
+<main>
+  <h1>Possível site feito por IA</h1>
+  <p id="url"></p>
+  <p>A página tem vários sinais comuns de sites gerados por IA (“vibecodados”). É só uma estimativa e pode errar.</p>
+  <ul id="list"></ul>
+  <div class="row">
+    <a class="go" id="leave" href="bw://leave">Voltar para o início</a>
+    <a id="open" href="#">Abrir mesmo assim</a>
+  </div>
+</main>
+<script>
+  (function () {
+    var p = new URLSearchParams(location.search);
+    if (p.get('theme') === 'dark') document.body.classList.add('dark');
+    var u = p.get('u') || '';
+    var c = document.createElement('code'); c.textContent = u; document.getElementById('url').appendChild(c);
+    var list = document.getElementById('list');
+    p.getAll('l').slice(0, 20).forEach(function (t) { var li = document.createElement('li'); li.textContent = t; list.appendChild(li); });
+    var a = document.getElementById('open');
+    if (/^https?:\/\//i.test(u)) a.href = 'bw://allow?u=' + encodeURIComponent(u); else a.style.display = 'none';
+  })();
+</script>
+</body>
+</html>
