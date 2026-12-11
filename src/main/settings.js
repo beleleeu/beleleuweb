@@ -4,6 +4,7 @@ const DEFAULTS = {
   theme: 'system',
   mode: 'normal',
   searchEngine: 'duckduckgo',
+  accent: 'laranja',
   home: {
     showClock: true,
     showFavorites: true,
@@ -22,6 +23,10 @@ const DEFAULTS = {
   },
   privacy: {
     doNotTrack: true,
+    adblock: true,
+    httpsOnly: true,
+    blockThirdPartyCookies: true,
+    trimReferrer: true,
     clearOnExit: false
   },
   downloads: {
@@ -49,6 +54,7 @@ function normalize(input) {
     theme: themes.includes(d.theme) ? d.theme : DEFAULTS.theme,
     mode: modes.includes(d.mode) ? d.mode : DEFAULTS.mode,
     searchEngine: engines.includes(d.searchEngine) ? d.searchEngine : DEFAULTS.searchEngine,
+    accent: ['verde', 'azul', 'roxo', 'rosa', 'laranja', 'vermelho'].includes(d.accent) ? d.accent : 'laranja',
     home: {
       showClock: d.home.showClock !== false,
       showFavorites: d.home.showFavorites !== false,
@@ -65,6 +71,10 @@ function normalize(input) {
     },
     privacy: {
       doNotTrack: d.privacy.doNotTrack !== false,
+      adblock: d.privacy.adblock !== false,
+      httpsOnly: d.privacy.httpsOnly !== false,
+      blockThirdPartyCookies: d.privacy.blockThirdPartyCookies !== false,
+      trimReferrer: d.privacy.trimReferrer !== false,
       clearOnExit: d.privacy.clearOnExit === true
     },
     downloads: {

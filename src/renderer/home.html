@@ -3,9 +3,10 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; form-action https://duckduckgo.com https://www.google.com https://www.bing.com https://search.brave.com;">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data: bw:; font-src bw:; form-action https://duckduckgo.com https://www.google.com https://www.bing.com https://search.brave.com;">
   <title>Nova aba</title>
   <style>
+    @font-face { font-family: "Inter"; font-weight: 700; font-style: normal; src: url("bw://font/Inter-Bold.woff2") format("woff2"); }
     :root {
       --bg: #f3f3f1;
       --bg-2: #ebeae7;
@@ -50,28 +51,30 @@
       -webkit-font-smoothing: antialiased;
     }
     .page {
-      width: min(720px, 100%);
+      width: min(460px, 100%);
       display: flex;
       flex-direction: column;
-      align-items: center;
-      gap: 22px;
+      align-items: stretch;
+      gap: 18px;
     }
     .clock {
+      text-align: center;
       font-size: 12px;
       color: var(--muted);
       min-height: 16px;
     }
     .brand {
+      text-align: center;
+      font-family: "Inter", var(--font);
       margin: 0;
-      font-size: clamp(44px, 8vw, 72px);
-      font-weight: 600;
-      letter-spacing: -.03em;
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: -.02em;
       color: var(--text);
       background: none;
       border: 0;
       padding: 0;
       cursor: pointer;
-      font-family: inherit;
       line-height: 1.1;
     }
     .search-input:focus-visible { outline: 0; }
@@ -84,92 +87,44 @@
       display: flex;
       align-items: center;
       gap: 10px;
-      padding: 8px 8px 8px 22px;
+      padding: 0 12px;
+      height: 40px;
       background: var(--surface);
       border: 1px solid var(--line);
-      border-radius: 999px;
-      box-shadow: var(--shadow);
-      transition: border-color .15s;
+      border-radius: 6px;
     }
-    .search:focus-within { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
-    .search-icon {
-      width: 16px;
-      height: 16px;
-      flex: none;
-      color: var(--muted);
-    }
-    .search-icon svg { width: 16px; height: 16px; display: block; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
+    .search:focus-within { border-color: var(--text); }
+    .search-icon { width: 15px; height: 15px; flex: none; color: var(--muted); }
+    .search-icon svg { width: 15px; height: 15px; display: block; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
     .search-input {
-      flex: 1;
-      min-width: 0;
-      height: 44px;
-      border: 0;
-      outline: 0;
-      background: none;
-      color: var(--text);
-      font-size: 15px;
-      font-family: inherit;
+      flex: 1; min-width: 0; height: 100%;
+      border: 0; outline: 0; background: none;
+      color: var(--text); font-size: 14px; font-family: inherit;
     }
     .search-input::placeholder { color: var(--muted); }
-    .search-submit {
-      height: 44px;
-      padding: 0 20px;
-      border: 0;
-      border-radius: 999px;
-      background: var(--accent);
-      color: var(--surface);
-      font-size: 13px;
-      font-weight: 600;
-      font-family: inherit;
-      cursor: pointer;
-    }
-    .search-submit:hover { filter: brightness(1.1); }
+    .search-submit { display: none; }
 
     .shortcuts {
-      width: 100%;
-      display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 12px;
-      margin-top: 14px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 10px;
+      margin-top: 10px;
     }
     .shortcut {
-      display: flex;
-      flex-direction: column;
-      align-items: flex-start;
-      gap: 6px;
-      gap: 4px;
-      padding: 16px;
-      min-height: 104px;
+      width: 76px; height: 76px;
+      display: grid; place-items: center;
       text-decoration: none;
-      color: inherit;
+      color: var(--text);
       background: var(--surface);
       border: 1px solid var(--line);
-      border-radius: 14px;
-      position: relative;
-      overflow: hidden;
-      transition: border-color .16s ease, transform .16s ease, background .16s ease;
+      border-radius: 6px;
+      transition: border-color .12s;
     }
-    .shortcut::after {
-      content: "";
-      position: absolute; left: 16px; right: 16px; bottom: 0;
-      height: 2px; border-radius: 2px 2px 0 0;
-      background: var(--accent);
-      transform: scaleX(0); transform-origin: left;
-      transition: transform .22s ease;
-    }
-    .shortcut:hover { border-color: var(--accent); transform: translateY(-2px); }
-    .shortcut:hover::after { transform: scaleX(1); }
-    .shortcut-mark {
-      width: 32px; height: 32px; margin-bottom: auto;
-      border-radius: 9px;
-      display: grid; place-items: center;
-      background: var(--accent);
-      color: var(--surface);
-      font-size: 14px; font-weight: 700;
-    }
-    .shortcut-name { margin-top: 12px; font-size: 13.5px; font-weight: 600; letter-spacing: -.01em; }
-    .shortcut-host { font-size: 11.5px; color: var(--muted); }
-
+    .shortcut:hover, .shortcut:focus-visible { border-color: var(--text); }
+    .shortcut img { width: 32px; height: 32px; object-fit: contain; display: block; }
+    .shortcut-mark { font-size: 20px; font-weight: 700; color: var(--muted); }
+    .shortcut-name, .shortcut-host { display: none; }
 
     .egg {
       position: fixed;
@@ -198,6 +153,18 @@
     }
     .egg-close:hover { background: var(--accent-soft); }
 
+    body.acc-verde { --accent: #0b7a5a; --accent-soft: #dcefe8; }
+    body.dark.acc-verde { --accent: #2fd29a; --accent-soft: #0a2a20; }
+    body.acc-azul { --accent: #1d5fd1; --accent-soft: #dde8fa; }
+    body.dark.acc-azul { --accent: #5b9cff; --accent-soft: #0c1f40; }
+    body.acc-roxo { --accent: #6d3fd1; --accent-soft: #e8e0f9; }
+    body.dark.acc-roxo { --accent: #a98bff; --accent-soft: #1c1240; }
+    body.acc-rosa { --accent: #c2276f; --accent-soft: #f8dfeb; }
+    body.dark.acc-rosa { --accent: #ff6fae; --accent-soft: #401028; }
+    body.acc-laranja { --accent: #c2540a; --accent-soft: #f8e6d6; }
+    body.dark.acc-laranja { --accent: #ff9340; --accent-soft: #3d1c06; }
+    body.acc-vermelho { --accent: #c42a2a; --accent-soft: #f8dede; }
+    body.dark.acc-vermelho { --accent: #ff6b6b; --accent-soft: #3d1010; }
     body.glass { background: transparent; }
     html:has(body.glass) { background: transparent; }
     body.glass { --surface: rgba(255,255,255,.62); --line: rgba(0,0,0,.12); --shadow: inset 0 1px 0 rgba(255,255,255,.7); }
@@ -207,9 +174,6 @@
       backdrop-filter: blur(30px) saturate(180%);
     }
 
-    @media (max-width: 640px) {
-      .shortcuts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    }
   </style>
 </head>
 <body class="wall-paper">
@@ -268,6 +232,8 @@
       var wallpaper = params.get('wallpaper') || 'paper';
 
       if (theme === 'dark') document.body.classList.add('dark');
+      var ac = params.get('accent');
+      if (['verde','azul','roxo','rosa','laranja','vermelho'].indexOf(ac) >= 0) document.body.classList.add('acc-' + ac);
       if (params.get('glass') === '1') document.body.classList.add('glass');
       document.body.classList.remove('wall-paper', 'wall-ink', 'wall-dusk', 'wall-sand');
       document.body.classList.add('wall-' + (['paper','ink','dusk','sand'].indexOf(wallpaper) >= 0 ? wallpaper : 'paper'));
@@ -292,11 +258,16 @@
           sc.slice(0, 12).forEach(function (x) {
             if (!x || !/^https?:\/\//i.test(x.url)) return;
             var a = document.createElement('a'); a.className = 'shortcut'; a.href = x.url;
-            var m = document.createElement('span'); m.className = 'shortcut-mark'; m.textContent = (x.label || '?').charAt(0).toUpperCase();
-            var n = document.createElement('span'); n.className = 'shortcut-name'; n.textContent = x.label;
-            var h = document.createElement('span'); h.className = 'shortcut-host';
-            try { h.textContent = new URL(x.url).hostname.replace(/^www\./, ''); } catch (err) {}
-            a.appendChild(m); a.appendChild(n); a.appendChild(h); nav.appendChild(a);
+            a.title = x.label || '';
+            var host = '';
+            try { host = new URL(x.url).hostname.replace(/^www\./, ''); } catch (err) {}
+            var img = document.createElement('img'); img.alt = ''; img.src = 'bw://icon/' + encodeURIComponent(host);
+            img.addEventListener('error', function () {
+              var m = document.createElement('span'); m.className = 'shortcut-mark';
+              m.textContent = (x.label || '?').charAt(0).toUpperCase();
+              img.replaceWith(m);
+            });
+            a.appendChild(img); nav.appendChild(a);
           });
         }
       } catch (err) {}

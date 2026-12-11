@@ -1,0 +1,36 @@
+const { spawn } = require('node:child_process');
+const path = require('node:path'), os = require('node:os'), fs = require('node:fs');
+const root = path.join(__dirname, '..');
+const ud = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-v-'));
+const electron = require(path.join(root, 'node_modules/electron'));
+const child = spawn(electron, ['.', `--user-data-dir=${ud}`, '--remote-debugging-port=9338'], { cwd: root, stdio: 'ignore' });
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+let pass = 0, fail = 0; const ok = (c, m) => { c ? pass++ : fail++; console.log((c ? 'PASS ' : 'FAIL ') + m); };
+(async () => {
+  let ui; for (let i = 0; i < 40 && !ui; i++) { await sleep(500); try { ui = (await (await fetch('http://127.0.0.1:9338/json')).json()).find(t => t.url.includes('index.html')); } catch {} }
+  const ws = new WebSocket(ui.webSocketDebuggerUrl); await new Promise(r => ws.onopen = r);
+  let id = 0; const ev = e => new Promise(res => { const i = ++id; const h = m => { const j = JSON.parse(m.data); if (j.id === i) { ws.removeEventListener('message', h); res(j.result.result.value); } }; ws.addEventListener('message', h); ws.send(JSON.stringify({ id: i, method: 'Runtime.evaluate', params: { expression: e, awaitPromise: true, returnByValue: true } })); });
+  const V = (fn, ...a) => ev(`window.beleleuweb.vault.${fn}(${a.map(x => JSON.stringify(x)).join(',')})`);
+  await sleep(1500);
+  let r = await V('status'); ok(r.ok && !r.data.exists, 'cofre inicialmente inexistente');
+  r = await V('create', 'fraca'); ok(!r.ok, 'senha mestra fraca recusada');
+  r = await V('create', 'Mestra-Forte-2026!x'); ok(r.ok, 'cofre criado');
+  r = await V('save', { site: 'exemplo.com', username: 'ana@x.com', password: 'SenhaSecretaUnica#99' }); ok(r.ok && r.data.length === 1, 'entrada salva');
+  const raw = fs.readFileSync(path.join(ud, 'vault.json'), 'utf8');
+  ok(!raw.includes('SenhaSecretaUnica') && !raw.includes('exemplo.com') && !raw.includes('ana@x.com'), 'arquivo em disco não contém texto puro');
+  const entryId = r.data[0].id;
+  ok(r.data[0].password === undefined, 'listagem não expõe a senha');
+  r = await V('reveal', entryId); ok(r.ok && r.data === 'SenhaSecretaUnica#99', 'revelar devolve a senha');
+  await V('lock'); r = await V('list'); ok(!r.ok, 'trancado: listagem recusada');
+  r = await V('unlock', 'errada-errada-1!'); ok(!r.ok, 'senha errada recusada');
+  r = await V('unlock', 'Mestra-Forte-2026!x'); ok(!r.ok && /Aguarde/.test(r.error), 'atraso após falha (anti força bruta)');
+  await sleep(2200);
+  r = await V('unlock', 'Mestra-Forte-2026!x'); ok(r.ok && r.data.length === 1, 'desbloqueio correto após espera');
+  r = await V('copy', entryId, 'password'); ok(r.ok, 'copiar senha');
+  r = await V('generate', { length: 24 }); ok(r.ok && r.data.length === 24, 'gerador de senha');
+  r = await V('changeMaster', 'Mestra-Forte-2026!x', 'Outra-Mestra-2026#y'); ok(r.ok, 'trocar mestra');
+  await V('lock'); await sleep(2200); await V('unlock', 'errada'); await sleep(4200);
+  r = await V('unlock', 'Outra-Mestra-2026#y'); ok(r.ok, 'nova mestra abre o cofre');
+  r = await V('remove', entryId); ok(r.ok && r.data.length === 0, 'remover entrada');
+  console.log(`${pass} ok, ${fail} falhas`); child.kill(); process.exit(fail ? 1 : 0);
+})();

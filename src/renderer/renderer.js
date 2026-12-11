@@ -25,6 +25,8 @@ const el = {
   btnHistory: $('#btnHistory'),
   btnDownloads: $('#btnDownloads'),
   btnMemory: $('#btnMemory'),
+  btnVault: $('#btnVault'),
+  btnTranslate: $('#btnTranslate'),
   btnSettings: $('#btnSettings'),
   btnPrivate: $('#btnPrivate'),
   btnMenu: $('#btnMenu'),
@@ -142,6 +144,8 @@ function applyLook() {
   const theme = settings.effectiveTheme || 'light';
   document.body.classList.remove('theme-light', 'theme-dark');
   document.body.classList.add(`theme-${theme}`);
+  document.body.className = document.body.className.replace(/\bacc-\S+/g, '').trim();
+  document.body.classList.add(`acc-${settings.accent || 'laranja'}`);
   document.body.classList.remove('mode-normal', 'mode-lite', 'mode-glass');
   document.body.classList.add(`mode-${settings.mode}`);
 }
@@ -355,7 +359,9 @@ const PANEL_META = {
   favorites: { title: 'Favoritos' },
   history: { title: 'Histórico' },
   downloads: { title: 'Downloads' },
-  memory: { title: 'Memória' }
+  memory: { title: 'Memória' },
+  vault: { title: 'Senhas' },
+  translate: { title: 'Tradutor' }
 };
 
 async function openSidePanel(name, options) {
@@ -371,13 +377,15 @@ async function openSidePanel(name, options) {
   await renderPanel();
 }
 
-async function renderPanel() {
+async function renderPanel(view) {
   el.panelActions.innerHTML = '';
   if (!openPanel) return;
   if (openPanel === 'favorites') await renderFavoritesPanel();
   else if (openPanel === 'history') await renderHistoryPanel();
   else if (openPanel === 'downloads') renderDownloadsPanel();
   else if (openPanel === 'memory') await renderMemoryPanel();
+  else if (openPanel === 'vault') await renderVaultPanel(view);
+  else if (openPanel === 'translate') renderTranslatePanel();
 }
 
 function closeSidePanel() {
@@ -634,6 +642,365 @@ function renderDownloadsPanel() {
   }
 }
 
+/* ----- tradutor ----- */
+
+function langSelect(label, withAuto, value) {
+  const wrap = document.createElement('label');
+  wrap.className = 'v-field';
+  const span = document.createElement('span');
+  span.textContent = label;
+  const sel = document.createElement('select');
+  sel.className = 'v-input';
+  const list = [['pt','Português'],['en','Inglês'],['es','Espanhol'],['fr','Francês'],['de','Alemão'],['it','Italiano'],['ja','Japonês'],['ko','Coreano'],['zh-CN','Chinês'],['ru','Russo']];
+  if (withAuto) list.unshift(['auto', 'Detectar idioma']);
+  for (const [v, n] of list) {
+    const o = document.createElement('option');
+    o.value = v;
+    o.textContent = n;
+    sel.appendChild(o);
+  }
+  sel.value = value;
+  wrap.append(span, sel);
+  return { wrap, sel };
+}
+
+function renderTranslatePanel() {
+  el.panelBody.innerHTML = '';
+  const box = document.createElement('div');
+  box.className = 'v-box';
+  const from = langSelect('De', true, 'auto');
+  const to = langSelect('Para', false, 'pt');
+  const src = document.createElement('textarea');
+  src.className = 'v-input v-area';
+  src.placeholder = 'Digite ou cole o texto';
+  src.maxLength = 4500;
+  src.setAttribute('aria-label', 'Texto original');
+  const out = document.createElement('textarea');
+  out.className = 'v-input v-area';
+  out.readOnly = true;
+  out.placeholder = 'Tradução';
+  out.setAttribute('aria-label', 'Tradução');
+  const msg = vMessage();
+  const row = document.createElement('div');
+  row.className = 'v-row';
+  const go = document.createElement('button');
+  go.className = 'btn solid';
+  go.textContent = 'Traduzir texto';
+  go.addEventListener('click', async () => {
+    msg.textContent = '';
+    go.disabled = true;
+    const r = await api.translate.text(src.value, to.sel.value, from.sel.value);
+    go.disabled = false;
+    if (!r.ok) { msg.textContent = r.error; return; }
+    out.value = r.text;
+  });
+  const page = document.createElement('button');
+  page.className = 'btn';
+  page.textContent = 'Traduzir esta página';
+  page.addEventListener('click', async () => {
+    const ok = await api.translate.page(to.sel.value);
+    if (ok) closeSidePanel();
+    else msg.textContent = 'Abra uma página http(s) primeiro.';
+  });
+  row.append(go, page);
+  const note = document.createElement('p');
+  note.textContent = 'Privacidade: o texto (ou o endereço da página) é enviado ao Google Tradutor para ser traduzido.';
+  box.append(from.wrap, to.wrap, src, row, msg, out, note);
+  el.panelBody.appendChild(box);
+  src.focus();
+}
+
+/* ----- senhas ----- */
+
+function passwordStrength(pw) {
+  let pool = 0;
+  if (/[a-z]/.test(pw)) pool += 26;
+  if (/[A-Z]/.test(pw)) pool += 26;
+  if (/\d/.test(pw)) pool += 10;
+  if (/[^A-Za-z0-9]/.test(pw)) pool += 32;
+  const bits = pool ? Math.log2(pool) * pw.length : 0;
+  if (bits < 40) return [0, 'Muito fraca'];
+  if (bits < 60) return [1, 'Fraca'];
+  if (bits < 80) return [2, 'Razoável'];
+  if (bits < 100) return [3, 'Forte'];
+  return [4, 'Muito forte'];
+}
+
+function vInput(label, type, value = '', autocomplete = 'off') {
+  const wrap = document.createElement('label');
+  wrap.className = 'v-field';
+  const span = document.createElement('span');
+  span.textContent = label;
+  const input = document.createElement('input');
+  input.type = type;
+  input.value = value;
+  input.autocomplete = autocomplete;
+  input.spellcheck = false;
+  input.className = 'v-input';
+  wrap.append(span, input);
+  return { wrap, input };
+}
+
+function strengthMeter(input) {
+  const meter = document.createElement('div');
+  meter.className = 'v-meter';
+  meter.innerHTML = '<i></i><i></i><i></i><i></i><b></b>';
+  const update = () => {
+    const [level, text] = passwordStrength(input.value);
+    meter.className = input.value ? `v-meter s${level}` : 'v-meter';
+    meter.querySelector('b').textContent = input.value ? text : '';
+  };
+  input.addEventListener('input', update);
+  update();
+  return meter;
+}
+
+function vMessage() {
+  const p = document.createElement('p');
+  p.className = 'v-msg';
+  p.setAttribute('role', 'alert');
+  return p;
+}
+
+async function renderVaultPanel(view) {
+  const status = await api.vault.status();
+  const st = status.data || {};
+  el.panelBody.innerHTML = '';
+  el.panelActions.innerHTML = '';
+  if (!st.exists) return renderVaultSetup();
+  if (!st.unlocked) return renderVaultLogin();
+  const list = await api.vault.list();
+  if (!list.ok) return renderVaultLogin();
+  if (view && view.edit !== undefined) return renderVaultEdit(view.edit, list.data);
+  if (view && view.master) return renderVaultMaster();
+  renderVaultList(list.data);
+}
+
+function renderVaultSetup() {
+  const box = document.createElement('div');
+  box.className = 'v-box';
+  box.innerHTML = '<h3>Criar o cofre</h3><p>As senhas ficam cifradas no seu computador (AES-256-GCM, chave derivada com scrypt). Só a senha mestra abre o cofre e ela não é guardada em lugar nenhum.</p><p><b>Se você esquecer a senha mestra, não existe recuperação.</b></p>';
+  const a = vInput('Senha mestra', 'password', '', 'new-password');
+  const b = vInput('Repita a senha mestra', 'password', '', 'new-password');
+  const msg = vMessage();
+  const go = document.createElement('button');
+  go.className = 'btn solid';
+  go.textContent = 'Criar cofre';
+  const submit = async () => {
+    msg.textContent = '';
+    if (a.input.value !== b.input.value) { msg.textContent = 'As senhas não são iguais.'; return; }
+    go.disabled = true;
+    const res = await api.vault.create(a.input.value);
+    go.disabled = false;
+    if (!res.ok) { msg.textContent = res.error; return; }
+    renderPanel();
+  };
+  go.addEventListener('click', submit);
+  b.input.addEventListener('keydown', e => { if (e.key === 'Enter') submit(); });
+  box.append(a.wrap, strengthMeter(a.input), b.wrap, msg, go);
+  el.panelBody.appendChild(box);
+  a.input.focus();
+}
+
+function renderVaultLogin() {
+  const box = document.createElement('div');
+  box.className = 'v-box';
+  box.innerHTML = '<h3>Cofre trancado</h3>';
+  const a = vInput('Senha mestra', 'password', '', 'current-password');
+  const msg = vMessage();
+  const go = document.createElement('button');
+  go.className = 'btn solid';
+  go.textContent = 'Desbloquear';
+  const submit = async () => {
+    msg.textContent = '';
+    go.disabled = true;
+    const res = await api.vault.unlock(a.input.value);
+    go.disabled = false;
+    a.input.value = '';
+    if (!res.ok) { msg.textContent = res.error; return; }
+    renderPanel();
+  };
+  go.addEventListener('click', submit);
+  a.input.addEventListener('keydown', e => { if (e.key === 'Enter') submit(); });
+  box.append(a.wrap, msg, go);
+  el.panelBody.appendChild(box);
+  a.input.focus();
+}
+
+function siteUrl(site) {
+  return /^https?:\/\//i.test(site) ? site : `https://${site}`;
+}
+
+function renderVaultList(entries) {
+  addActionButton('Nova senha', 'i-plus', () => renderPanel({ edit: null }), 'solid');
+  addActionButton('Trocar mestra', 'i-lock', () => renderPanel({ master: true }), 'ghost');
+  addActionButton('Bloquear', 'i-lock', async () => { await api.vault.lock(); renderPanel(); }, 'ghost');
+
+  const searchWrap = document.createElement('div');
+  searchWrap.className = 'v-search';
+  const search = document.createElement('input');
+  search.className = 'v-input';
+  search.placeholder = 'Buscar por site ou usuário';
+  search.setAttribute('aria-label', 'Buscar senhas');
+  searchWrap.appendChild(search);
+  const holder = document.createElement('div');
+  el.panelBody.append(searchWrap, holder);
+
+  const draw = () => {
+    holder.innerHTML = '';
+    const q = search.value.trim().toLowerCase();
+    const shown = entries.filter(e => !q || e.site.toLowerCase().includes(q) || e.username.toLowerCase().includes(q));
+    if (!shown.length) {
+      holder.appendChild(emptyState(entries.length ? 'Nada encontrado.' : 'Nenhuma senha salva ainda.'));
+      return;
+    }
+    for (const entry of shown) {
+      const node = document.createElement('div');
+      node.className = 'v-entry';
+      const head = document.createElement('div');
+      head.className = 'v-entry-head';
+      const site = document.createElement('span');
+      site.className = 'v-site';
+      site.textContent = entry.site;
+      const user = document.createElement('span');
+      user.className = 'v-user';
+      user.textContent = entry.username || 'sem usuário';
+      head.append(site, user);
+      if (entry.weak) {
+        const weak = document.createElement('span');
+        weak.className = 'v-weak';
+        weak.textContent = 'senha curta';
+        head.appendChild(weak);
+      }
+      const secret = document.createElement('div');
+      secret.className = 'v-secret';
+      secret.hidden = true;
+      const actions = document.createElement('div');
+      actions.className = 'dl-actions';
+      const mk = (label, fn, cls = 'ghost') => {
+        const b = document.createElement('button');
+        b.className = `btn ${cls}`;
+        b.textContent = label;
+        b.addEventListener('click', fn);
+        actions.appendChild(b);
+        return b;
+      };
+      mk('Copiar usuário', async () => { const r = await api.vault.copy(entry.id, 'username'); toast(r.ok ? r.data : r.error); });
+      mk('Copiar senha', async () => { const r = await api.vault.copy(entry.id, 'password'); toast(r.ok ? r.data : r.error); });
+      let hideTimer = null;
+      mk('Ver', async () => {
+        if (!secret.hidden) { secret.hidden = true; secret.textContent = ''; clearTimeout(hideTimer); return; }
+        const r = await api.vault.reveal(entry.id);
+        if (!r.ok) { toast(r.error); return; }
+        secret.textContent = r.data;
+        secret.hidden = false;
+        hideTimer = setTimeout(() => { secret.hidden = true; secret.textContent = ''; }, 10000);
+      });
+      mk('Abrir site', () => { api.newTab(siteUrl(entry.site)); closeSidePanel(); });
+      mk('Editar', () => renderPanel({ edit: entry }));
+      let armed = false;
+      const del = mk('Excluir', async () => {
+        if (!armed) { armed = true; del.textContent = 'Confirmar?'; setTimeout(() => { armed = false; del.textContent = 'Excluir'; }, 3000); return; }
+        const r = await api.vault.remove(entry.id);
+        if (r.ok) renderPanel();
+      }, 'danger');
+      node.append(head, secret, actions);
+      holder.appendChild(node);
+    }
+  };
+  search.addEventListener('input', draw);
+  draw();
+}
+
+async function renderVaultEdit(entry, _entries) {
+  let current = { site: '', username: '', password: '', note: '' };
+  if (entry) {
+    const r = await api.vault.reveal(entry.id);
+    current = { ...entry, password: r.ok ? r.data : '' };
+  }
+  const box = document.createElement('div');
+  box.className = 'v-box';
+  const title = document.createElement('h3');
+  title.textContent = entry ? 'Editar senha' : 'Nova senha';
+  const site = vInput('Site', 'text', current.site);
+  const user = vInput('Usuário ou e-mail', 'text', current.username, 'off');
+  const pass = vInput('Senha', 'password', current.password, 'new-password');
+  const note = vInput('Nota (opcional)', 'text', current.note);
+  const row = document.createElement('div');
+  row.className = 'v-row';
+  const show = document.createElement('button');
+  show.type = 'button';
+  show.className = 'btn ghost';
+  show.textContent = 'Mostrar';
+  show.addEventListener('click', () => {
+    const hidden = pass.input.type === 'password';
+    pass.input.type = hidden ? 'text' : 'password';
+    show.textContent = hidden ? 'Ocultar' : 'Mostrar';
+  });
+  const gen = document.createElement('button');
+  gen.type = 'button';
+  gen.className = 'btn';
+  gen.textContent = 'Gerar senha forte';
+  gen.addEventListener('click', async () => {
+    const r = await api.vault.generate({ length: 24 });
+    if (r.ok) {
+      pass.input.value = r.data;
+      pass.input.type = 'text';
+      show.textContent = 'Ocultar';
+      pass.input.dispatchEvent(new Event('input'));
+    }
+  });
+  row.append(gen, show);
+  const msg = vMessage();
+  const save = document.createElement('button');
+  save.className = 'btn solid';
+  save.textContent = 'Salvar';
+  save.addEventListener('click', async () => {
+    const r = await api.vault.save({ id: entry ? entry.id : undefined, site: site.input.value, username: user.input.value, password: pass.input.value, note: note.input.value });
+    if (!r.ok) { msg.textContent = r.error; return; }
+    renderPanel();
+  });
+  const cancel = document.createElement('button');
+  cancel.className = 'btn ghost';
+  cancel.textContent = 'Cancelar';
+  cancel.addEventListener('click', () => renderPanel());
+  const foot = document.createElement('div');
+  foot.className = 'v-row';
+  foot.append(save, cancel);
+  box.append(title, site.wrap, user.wrap, pass.wrap, strengthMeter(pass.input), row, note.wrap, msg, foot);
+  el.panelBody.innerHTML = '';
+  el.panelBody.appendChild(box);
+  site.input.focus();
+}
+
+function renderVaultMaster() {
+  const box = document.createElement('div');
+  box.className = 'v-box';
+  box.innerHTML = '<h3>Trocar senha mestra</h3>';
+  const a = vInput('Senha mestra atual', 'password', '', 'current-password');
+  const b = vInput('Nova senha mestra', 'password', '', 'new-password');
+  const msg = vMessage();
+  const go = document.createElement('button');
+  go.className = 'btn solid';
+  go.textContent = 'Trocar';
+  go.addEventListener('click', async () => {
+    const r = await api.vault.changeMaster(a.input.value, b.input.value);
+    if (!r.ok) { msg.textContent = r.error; return; }
+    toast('Senha mestra alterada.');
+    renderPanel();
+  });
+  const cancel = document.createElement('button');
+  cancel.className = 'btn ghost';
+  cancel.textContent = 'Cancelar';
+  cancel.addEventListener('click', () => renderPanel());
+  const foot = document.createElement('div');
+  foot.className = 'v-row';
+  foot.append(go, cancel);
+  box.append(a.wrap, b.wrap, strengthMeter(b.input), msg, foot);
+  el.panelBody.appendChild(box);
+  a.input.focus();
+}
+
 /* ----- memória ----- */
 
 async function renderMemoryPanel() {
@@ -747,6 +1114,9 @@ document.addEventListener('click', event => {
 el.btnHistory.addEventListener('click', () => togglePanel('history'));
 el.btnDownloads.addEventListener('click', () => togglePanel('downloads'));
 el.btnMemory.addEventListener('click', () => togglePanel('memory'));
+el.btnVault.addEventListener('click', () => togglePanel('vault'));
+el.btnTranslate.addEventListener('click', () => togglePanel('translate'));
+api.vault.onLocked(() => { if (openPanel === 'vault') renderPanel(); });
 el.btnSettings.addEventListener('click', () => openSettings());
 el.panelClose.addEventListener('click', closeSidePanel);
 
@@ -854,6 +1224,21 @@ function renderSettings() {
     },
     'Ultra Lite remove animações e desfoques; Liquid Glass usa superfícies translúcidas.'
   ));
+  const accentField = document.createElement('div');
+  accentField.className = 'field';
+  accentField.innerHTML = '<div class="field-label">Cor de destaque</div>';
+  const sws = document.createElement('div');
+  sws.className = 'swatches';
+  [['verde', 'Verde'], ['azul', 'Azul'], ['roxo', 'Roxo'], ['rosa', 'Rosa'], ['laranja', 'Laranja'], ['vermelho', 'Vermelho']].forEach(([key, name]) => {
+    const b = document.createElement('button');
+    b.className = `sw sw-${key}${settings.accent === key ? ' on' : ''}`;
+    b.title = name;
+    b.setAttribute('aria-label', name);
+    b.addEventListener('click', () => patchSettings({ accent: key }));
+    sws.appendChild(b);
+  });
+  accentField.appendChild(sws);
+  appearance.appendChild(accentField);
   root.appendChild(appearance);
 
   const search = groupBlock('Pesquisa');
@@ -911,6 +1296,14 @@ function renderSettings() {
   root.appendChild(tabsGroup);
 
   const privacyGroup = groupBlock('Privacidade');
+  privacyGroup.appendChild(switchRow('Somente HTTPS', 'Atualiza endereços http para https e avisa antes de abrir um site sem criptografia.', settings.privacy.httpsOnly,
+    value => patchSettings({ privacy: { ...settings.privacy, httpsOnly: value } })));
+  privacyGroup.appendChild(switchRow('Bloquear cookies de terceiros', 'Impede que sites de fora acompanhem você entre páginas. Pode afetar logins embutidos.', settings.privacy.blockThirdPartyCookies,
+    value => patchSettings({ privacy: { ...settings.privacy, blockThirdPartyCookies: value } })));
+  privacyGroup.appendChild(switchRow('Reduzir o referrer', 'Envia só o domínio de origem ao navegar entre sites diferentes.', settings.privacy.trimReferrer,
+    value => patchSettings({ privacy: { ...settings.privacy, trimReferrer: value } })));
+  privacyGroup.appendChild(switchRow('Bloquear anúncios e rastreadores', 'Listas do uBlock Origin, EasyList e EasyPrivacy.', settings.privacy.adblock,
+    value => patchSettings({ privacy: { ...settings.privacy, adblock: value } })));
   privacyGroup.appendChild(switchRow('Enviar cabeçalho Do Not Track', null, settings.privacy.doNotTrack,
     value => patchSettings({ privacy: { ...settings.privacy, doNotTrack: value } })));
   privacyGroup.appendChild(switchRow('Limpar dados ao sair', 'Histórico, cookies e cache.', settings.privacy.clearOnExit,
@@ -983,6 +1376,7 @@ window.addEventListener('keydown', event => {
   if (ctrl && key === 'w') { event.preventDefault(); if (state && state.activeTabId) api.closeTab(state.activeTabId); return; }
   if (ctrl && key === 'l') { event.preventDefault(); el.address.focus(); return; }
   if (ctrl && key === 'r') { event.preventDefault(); api.reload(); return; }
+  if (ctrl && event.shiftKey && key === 'k') { event.preventDefault(); togglePanel('vault'); return; }
   if (ctrl && key === 'h') { event.preventDefault(); togglePanel('history'); return; }
   if (ctrl && key === 'j') { event.preventDefault(); togglePanel('downloads'); return; }
   if (ctrl && event.shiftKey && key === 'n') { event.preventDefault(); api.newPrivateTab(); return; }

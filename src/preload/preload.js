@@ -73,6 +73,27 @@ contextBridge.exposeInMainWorld('beleleuweb', {
     remove: id => ipcRenderer.invoke('downloads:remove', id)
   },
 
+  /* cofre de senhas */
+  vault: {
+    onLocked: callback => on('vault:locked', callback),
+    status: () => ipcRenderer.invoke('vault:status'),
+    create: master => ipcRenderer.invoke('vault:create', master),
+    unlock: master => ipcRenderer.invoke('vault:unlock', master),
+    lock: () => ipcRenderer.invoke('vault:lock'),
+    list: () => ipcRenderer.invoke('vault:list'),
+    save: entry => ipcRenderer.invoke('vault:save', entry),
+    remove: id => ipcRenderer.invoke('vault:remove', id),
+    reveal: id => ipcRenderer.invoke('vault:reveal', id),
+    copy: (id, field) => ipcRenderer.invoke('vault:copy', { id, field }),
+    generate: options => ipcRenderer.invoke('vault:generate', options),
+    changeMaster: (a, b) => ipcRenderer.invoke('vault:change-master', { a, b })
+  },
+
+  translate: {
+    text: (text, to, from) => ipcRenderer.invoke('translate:text', { text, to, from }),
+    page: to => ipcRenderer.invoke('translate:page', to)
+  },
+
   /* misc */
   clearData: options => ipcRenderer.invoke('privacy:clear', options),
   memoryStats: () => ipcRenderer.invoke('memory:stats'),

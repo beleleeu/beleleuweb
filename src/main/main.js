@@ -10,7 +10,9 @@ const {
   dialog,
   shell,
   clipboard,
-  nativeTheme
+  nativeTheme,
+  net,
+  protocol
 } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
@@ -18,6 +20,9 @@ const { pathToFileURL } = require('node:url');
 const { JsonStore } = require('./store');
 const { resolveAddress, isWebUrl, SEARCH_ENGINES } = require('./address');
 const { normalize, DEFAULTS } = require('./settings');
+const { Vault, generate: generatePassword } = require('./vault');
+const { getDomain } = require('tldts');
+const { ElectronBlocker, fromElectronDetails } = require('@ghostery/adblocker-electron');
 
 const HOME_PATH = path.join(__dirname, '../renderer/home.html');
 const HOME_URL = pathToFileURL(HOME_PATH).href;
@@ -95,6 +100,7 @@ function homeUrl() {
   params.set('theme', effectiveTheme());
   params.set('clock', s.home.showClock ? '1' : '0');
   params.set('wallpaper', s.home.wallpaper || 'paper');
+  params.set('accent', s.accent || 'laranja');
   params.set('glass', s.mode === 'glass' ? '1' : '0');
   params.set('engine', (SEARCH_ENGINES[s.searchEngine] || SEARCH_ENGINES.duckduckgo).url);
   params.set('sc', JSON.stringify(s.shortcuts.filter(x => isWebUrl(x.url))));
@@ -135,7 +141,89 @@ function syncViewBackground(tab) {
   tab.view.setBackgroundColor(color);
 }
 
+/* bloqueador de anúncios (listas do uBlock Origin, EasyList e EasyPrivacy) */
+
+let blocker = null;
+let blockerLoading = null;
+let blockerActive = false;
+
+async function applyAdblock() {
+  const want = getSettings().privacy.adblock !== false;
+  if (!want) {
+    blockerActive = false;
+    return;
+  }
+  if (blockerActive) return;
+  try {
+    if (!blocker) {
+      if (!blockerLoading) {
+        const cache = path.join(app.getPath('userData'), 'adblock-engine.bin');
+        blockerLoading = ElectronBlocker.fromPrebuiltAdsAndTracking(fetch, {
+          path: cache,
+          read: fs.promises.readFile,
+          write: fs.promises.writeFile
+        });
+      }
+      blocker = await blockerLoading;
+    }
+    blockerActive = getSettings().privacy.adblock !== false;
+  } catch (error) {
+    blockerLoading = null;
+    console.error('adblock', error.message);
+  }
+}
+
+/* portão de requisições: HTTPS-only + bloqueio de anúncios/rastreadores */
+
+const upgradedHosts = new Set();
+const httpAllowedHosts = new Set();
+
+function isLocalHost(host) {
+  return (
+    host === 'localhost' ||
+    host.endsWith('.localhost') ||
+    host.endsWith('.local') ||
+    /^(127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host) ||
+    host === '[::1]' ||
+    !host.includes('.')
+  );
+}
+
+function requestGate(details, callback) {
+  try {
+    const privacy = getSettings().privacy;
+    if (details.resourceType === 'mainFrame') {
+      const u = new URL(details.url);
+      if (privacy.httpsOnly !== false && u.protocol === 'http:' && !isLocalHost(u.hostname) && !httpAllowedHosts.has(u.hostname)) {
+        upgradedHosts.add(u.hostname);
+        u.protocol = 'https:';
+        if (u.port === '80') u.port = '';
+        return callback({ redirectURL: u.href });
+      }
+      return callback({});
+    }
+    if (blockerActive && blocker) {
+      const request = fromElectronDetails(details);
+      if (request.type === 'other') request.guessTypeOfRequest();
+      if (blocker.match(request).match) return callback({ cancel: true });
+    }
+  } catch {}
+  callback({});
+}
+
+function isThirdParty(details) {
+  if (details.resourceType === 'mainFrame' || !details.referrer) return false;
+  try {
+    const a = getDomain(new URL(details.url).hostname) || new URL(details.url).hostname;
+    const b = getDomain(new URL(details.referrer).hostname) || new URL(details.referrer).hostname;
+    return a !== b;
+  } catch {
+    return false;
+  }
+}
+
 function applySettingsSideEffects() {
+  applyAdblock();
   nativeTheme.themeSource = getSettings().theme;
   applyWindowMaterial();
   for (const tab of tabs) syncViewBackground(tab);
@@ -179,13 +267,14 @@ function configureSession(ses) {
   if (!ses || ses.__beleleuConfigured) return;
   ses.__beleleuConfigured = true;
 
-  const SAFE = new Set(['clipboard-read', 'clipboard-sanitized-write', 'fullscreen', 'pointerLock']);
-  const ASKABLE = new Set(['media', 'geolocation', 'notifications', 'midi']);
+  const SAFE = new Set(['clipboard-sanitized-write', 'fullscreen', 'pointerLock']);
+  const ASKABLE = new Set(['media', 'geolocation', 'notifications', 'midi', 'clipboard-read']);
   const LABEL = {
     media: 'usar câmera ou microfone',
     geolocation: 'saber sua localização',
     notifications: 'enviar notificações',
-    midi: 'usar dispositivos MIDI'
+    midi: 'usar dispositivos MIDI',
+    'clipboard-read': 'ler a área de transferência'
   };
 
   ses.setPermissionCheckHandler((_wc, permission) => SAFE.has(permission));
@@ -208,10 +297,35 @@ function configureSession(ses) {
     callback(choice === 0);
   });
 
+  ses.webRequest.onBeforeRequest({ urls: ['<all_urls>'] }, requestGate);
+
   ses.webRequest.onBeforeSendHeaders((details, callback) => {
+    const privacy = getSettings().privacy;
     const headers = { ...details.requestHeaders };
-    if (getSettings().privacy.doNotTrack) headers.DNT = '1';
+    if (privacy.doNotTrack) {
+      headers.DNT = '1';
+      headers['Sec-GPC'] = '1';
+    }
+    if (privacy.trimReferrer !== false && headers.Referer) {
+      try {
+        const from = new URL(headers.Referer);
+        const to = new URL(details.url);
+        if (from.origin !== to.origin) headers.Referer = from.origin + '/';
+      } catch {}
+    }
+    if (privacy.blockThirdPartyCookies !== false && headers.Cookie && isThirdParty(details)) delete headers.Cookie;
     callback({ requestHeaders: headers });
+  });
+
+  ses.webRequest.onHeadersReceived((details, callback) => {
+    if (getSettings().privacy.blockThirdPartyCookies !== false && isThirdParty(details)) {
+      const headers = { ...details.responseHeaders };
+      for (const key of Object.keys(headers)) {
+        if (key.toLowerCase() === 'set-cookie') delete headers[key];
+      }
+      return callback({ responseHeaders: headers });
+    }
+    callback({});
   });
 
   ses.on('will-download', handleDownload);
@@ -245,6 +359,22 @@ function handleDownload(_event, item) {
       return;
     }
     savePath = choice;
+  }
+  if (/\.(exe|msi|bat|cmd|com|scr|ps1|vbs|vbe|js|jse|wsf|hta|jar|lnk|reg|dll|msix|appx)$/i.test(filename) && win && !win.isDestroyed()) {
+    const choice = dialog.showMessageBoxSync(win, {
+      type: 'warning',
+      buttons: ['Cancelar', 'Baixar mesmo assim'],
+      defaultId: 0,
+      cancelId: 0,
+      title: 'Arquivo executável',
+      message: `${filename} pode executar código no seu computador.`,
+      detail: `Origem: ${originOf(item.getURL()) || item.getURL()}\nBaixe somente de fontes em que você confia.`,
+      noLink: true
+    });
+    if (choice !== 1) {
+      item.cancel();
+      return;
+    }
   }
   item.setSavePath(savePath);
 
@@ -485,8 +615,33 @@ function wireView(tab) {
     if (!tab.isPrivate && !isHome(url)) addHistoryEntry({ url, title: tab.title });
   });
 
+  try {
+    wc.setWebRTCIPHandlingPolicy('default_public_interface_only');
+  } catch {}
+
   wc.on('did-fail-load', (_event, code, description, validatedURL, isMainFrame) => {
     if (!isMainFrame || code === -3 || !/^https?:/i.test(validatedURL || '')) return;
+    try {
+      const failed = new URL(validatedURL);
+      if (failed.protocol === 'https:' && upgradedHosts.has(failed.hostname) && [-101, -102, -118].includes(code) && win && !win.isDestroyed()) {
+        const choice = dialog.showMessageBoxSync(win, {
+          type: 'warning',
+          buttons: ['Cancelar', 'Abrir sem criptografia'],
+          defaultId: 0,
+          cancelId: 0,
+          title: 'Conexão não segura',
+          message: `${failed.hostname} não oferece HTTPS.`,
+          detail: 'Abrir sem criptografia expõe o que você enviar e receber a quem estiver na rede.',
+          noLink: true
+        });
+        if (choice === 1) {
+          httpAllowedHosts.add(failed.hostname);
+          failed.protocol = 'http:';
+          wc.loadURL(failed.href).catch(() => {});
+          return;
+        }
+      }
+    } catch {}
     const q = new URLSearchParams({
       u: validatedURL,
       d: description || String(code),
@@ -706,15 +861,16 @@ function showTabMenu(id) {
 
 function scanSuspension() {
   const s = getSettings();
-  const minutes = Number(s.tabs.suspendAfterMinutes);
+  let minutes = Number(s.tabs.suspendAfterMinutes);
   if (!minutes || minutes <= 0) return;
+  if (s.mode === 'lite' || LOW_END) minutes = Math.min(minutes, 3);
   if (s.mode === 'glass') return;
   const limit = minutes * 60000;
   const now = Date.now();
   const candidates = tabs
     .filter(t => t.id !== activeTabId && !t.suspended && t.view && !t.isPrivate && t.realUrl && !isHome(t.realUrl) && now - (t.lastActive || 0) > limit)
     .sort((a, b) => (a.lastActive || 0) - (b.lastActive || 0));
-  for (const tab of candidates.slice(0, 2)) suspendTab(tab.id);
+  for (const tab of candidates.slice(0, s.mode === 'lite' || LOW_END ? 4 : 2)) suspendTab(tab.id);
 }
 
 /* session */
@@ -977,6 +1133,69 @@ function setupIpc() {
     return [];
   });
 
+  const LANG_OK = new Set(['auto', 'pt', 'en', 'es', 'fr', 'de', 'it', 'ja', 'ko', 'zh-CN', 'ru']);
+  ipcMain.handle('translate:text', async (e, p) => {
+    if (!win || win.isDestroyed() || e.sender !== win.webContents) throw new Error('Origem não autorizada.');
+    const text = String((p && p.text) || '').slice(0, 4500);
+    const to = p && p.to;
+    const from = (p && p.from) || 'auto';
+    if (!text.trim() || !LANG_OK.has(to) || !LANG_OK.has(from) || to === 'auto') return { ok: false, error: 'Texto ou idioma inválido.' };
+    try {
+      const url = 'https://translate.googleapis.com/translate_a/single?client=gtx&dt=t&sl=' + from + '&tl=' + to + '&q=' + encodeURIComponent(text);
+      const res = await fetch(url, { signal: AbortSignal.timeout(10000), credentials: 'omit' });
+      if (!res.ok) return { ok: false, error: res.status === 429 ? 'Muitas traduções seguidas. Tente de novo em alguns minutos.' : 'Serviço de tradução indisponível.' };
+      const json = await res.json();
+      const out = (json[0] || []).map(s => s[0]).join('');
+      return { ok: true, text: out, detected: json[2] || '' };
+    } catch {
+      return { ok: false, error: 'Sem conexão com o serviço de tradução.' };
+    }
+  });
+  ipcMain.handle('translate:page', (e, to) => {
+    if (!win || win.isDestroyed() || e.sender !== win.webContents || !LANG_OK.has(to) || to === 'auto') return false;
+    const tab = tabs.find(t => t.id === activeTabId);
+    const u = tab && tab.view ? tab.view.webContents.getURL() : '';
+    if (!/^https?:/i.test(u)) return false;
+    createTab('https://translate.google.com/translate?sl=auto&tl=' + to + '&u=' + encodeURIComponent(u), { activate: true });
+    return true;
+  });
+
+  const vault = new Vault();
+  vault.filePath = path.join(app.getPath('userData'), 'vault.json');
+  vault.onLock = () => send('vault:locked', true);
+  let clipTimer = null;
+  const fromUi = e => win && !win.isDestroyed() && e.sender === win.webContents;
+  const guard = fn => (e, ...args) => {
+    if (!fromUi(e)) throw new Error('Origem não autorizada.');
+    try {
+      return { ok: true, data: fn(...args) };
+    } catch (error) {
+      return { ok: false, error: error.message, status: vault.status() };
+    }
+  };
+  ipcMain.handle('vault:status', guard(() => vault.status()));
+  ipcMain.handle('vault:create', guard(master => { vault.create(master); return vault.list(); }));
+  ipcMain.handle('vault:unlock', guard(master => { vault.unlock(master); return vault.list(); }));
+  ipcMain.handle('vault:lock', guard(() => { vault.lock(); return true; }));
+  ipcMain.handle('vault:list', guard(() => vault.list()));
+  ipcMain.handle('vault:save', guard(entry => vault.upsert(entry)));
+  ipcMain.handle('vault:remove', guard(id => vault.remove(id)));
+  ipcMain.handle('vault:reveal', guard(id => vault.secret(id)));
+  ipcMain.handle('vault:change-master', guard(p => { vault.changeMaster(p && p.a, p && p.b); return true; }));
+  ipcMain.handle('vault:generate', guard(options => generatePassword(options)));
+  ipcMain.handle('vault:copy', guard(p => {
+    const { id, field } = p || {};
+    const entry = vault.find(id);
+    const value = field === 'username' ? entry.username : entry.password;
+    clipboard.writeText(value);
+    clearTimeout(clipTimer);
+    clipTimer = setTimeout(() => {
+      if (clipboard.readText() === value) clipboard.clear();
+    }, 20000);
+    return field === 'username' ? 'Usuário copiado.' : 'Senha copiada. A área de transferência será limpa em 20s.';
+  }));
+  app.on('before-quit', () => vault.lock());
+
   ipcMain.handle('downloads:list', () => downloads.slice(0, 100));
   ipcMain.handle('downloads:pause', (_e, id) => {
     const it = downloadItems.get(id);
@@ -1019,10 +1238,85 @@ function setupIpc() {
   });
 }
 
+/* protocolo bw: fonte local e favicons dos atalhos da home */
+
+protocol.registerSchemesAsPrivileged([
+  { scheme: 'bw', privileges: { standard: true, secure: true, supportFetchAPI: true } }
+]);
+
+const iconCache = new Map();
+
+async function fetchBytes(url) {
+  const res = await net.fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(6000) });
+  if (!res.ok) throw new Error('http ' + res.status);
+  const type = (res.headers.get('content-type') || '').split(';')[0].trim();
+  return { buf: Buffer.from(await res.arrayBuffer()), type };
+}
+
+async function findIcon(host) {
+  const tries = [];
+  try {
+    const html = (await fetchBytes('https://' + host + '/')).buf.toString('utf8', 0, 200000);
+    const re = /<link[^>]+rel=["'][^"']*icon[^"']*["'][^>]*>/gi;
+    let tag;
+    while ((tag = re.exec(html))) {
+      const href = /href=["']([^"']+)["']/i.exec(tag[0]);
+      if (href) {
+        try { tries.push(new URL(href[1], 'https://' + host + '/').href); } catch {}
+      }
+    }
+  } catch {}
+  tries.push('https://' + host + '/favicon.ico');
+  for (const url of tries) {
+    if (!/^https:\/\//.test(url)) continue;
+    try {
+      const got = await fetchBytes(url);
+      if (got.buf.length > 0 && got.buf.length < 400000 && (got.type.startsWith('image/') || url.endsWith('.ico'))) {
+        return { buf: got.buf, type: got.type.startsWith('image/') ? got.type : 'image/x-icon' };
+      }
+    } catch {}
+  }
+  return null;
+}
+
+function setupBwProtocol() {
+  protocol.handle('bw', async request => {
+    const u = new URL(request.url);
+    if (u.hostname === 'font') {
+      const file = path.join(__dirname, '..', '..', 'assets', 'Inter-Bold.woff2');
+      return new Response(fs.readFileSync(file), { headers: { 'content-type': 'font/woff2' } });
+    }
+    if (u.hostname === 'icon') {
+      const host = decodeURIComponent(u.pathname.slice(1)).toLowerCase();
+      if (!/^[a-z0-9.-]+$/.test(host) || host.length > 253 || !host.includes('.') || /^[0-9.]+$/.test(host) || host.endsWith('.local')) return new Response('', { status: 400 });
+      if (!iconCache.has(host)) iconCache.set(host, findIcon(host));
+      const icon = await iconCache.get(host);
+      if (!icon) return new Response('', { status: 404 });
+      return new Response(icon.buf, { headers: { 'content-type': icon.type, 'cache-control': 'max-age=86400' } });
+    }
+    return new Response('', { status: 404 });
+  });
+}
+
 /* boot */
+
+/* PC com pouca memória: menos processos e rolagem simples */
+const LITE_BUILD = Boolean(require('../../package.json').bwLite);
+const LOW_END = LITE_BUILD || process.env.BW_LOW_END === '1' || require('node:os').totalmem() <= 4.5 * 1024 ** 3 || require('node:os').cpus().length <= 2;
+if (LOW_END) {
+  app.commandLine.appendSwitch('renderer-process-limit', '4');
+  app.commandLine.appendSwitch('disable-smooth-scrolling');
+  if (LITE_BUILD) {
+    app.commandLine.appendSwitch('in-process-gpu');
+    app.commandLine.appendSwitch('renderer-process-limit', '2');
+    app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion,HardwareMediaKeyHandling,MediaRouter,OptimizationHints,Translate');
+  }
+  app.commandLine.appendSwitch('js-flags', '--max-old-space-size=384');
+}
 
 app.whenReady().then(() => {
   app.setAppUserModelId('com.beleleu.beleleuweb');
+  setupBwProtocol();
 
   const base = app.getPath('userData');
   settingsStore.filePath = path.join(base, 'settings.json');
@@ -1039,6 +1333,14 @@ app.whenReady().then(() => {
   downloads = Array.isArray(downloadsStore.get('items')) ? downloadsStore.get('items') : [];
   downloads = downloads.map(d => (d.state === 'progressing' ? { ...d, state: 'interrupted', paused: false, finishedAt: d.finishedAt || Date.now() } : d));
   downloadsStore.set('items', downloads);
+
+  if (LOW_END && !sessionStore.get('autoLiteDone')) {
+    sessionStore.set('autoLiteDone', true);
+    if (getSettings().mode === 'normal') {
+      settingsStore.data = normalize({ ...getSettings(), mode: 'lite' });
+      settingsStore.saveSoon();
+    }
+  }
 
   applySettingsSideEffects();
   setupIpc();

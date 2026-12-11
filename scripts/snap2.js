@@ -19,7 +19,7 @@ function conn(u) {
   await sleep(2000);
   const c = conn(ui.webSocketDebuggerUrl);
   const out = process.argv[2] || path.join(root, 'scripts');
-  const combos = [['dark', 'normal'], ['light', 'glass']];
+  const combos = [['dark', 'normal']];
   for (const [theme, mode] of combos) {
     await c.ev(`window.beleleuweb.setSettings({theme:'${theme}',mode:'${mode}'})`);
     await sleep(1800);

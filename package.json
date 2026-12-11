@@ -10,7 +10,8 @@
     "dev": "electron .",
     "dist": "electron-builder --win",
     "dist:portable": "electron-builder --win portable",
-    "pack": "electron-builder --dir"
+    "pack": "electron-builder --dir",
+    "dist:lite": "node scripts/build-lite.js"
   },
   "devDependencies": {
     "electron": "^41.0.0",
@@ -56,5 +57,10 @@
     "portable": {
       "artifactName": "beleleuweb-${version}-portable.${ext}"
     }
+  },
+  "dependencies": {
+    "@ghostery/adblocker-electron": "^2.20.3",
+    "cross-fetch": "^4.1.0",
+    "tldts": "^7.6.7"
   }
 }
