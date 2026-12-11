@@ -134,7 +134,7 @@ const DETECT_SCRIPT = `(function (limit) {
 
     if (/\\{\\{[a-z_ ]{3,30}\\}\\}|lorem ipsum|\\[(your|company|nome)[^\\]]{0,30}\\]|john doe|jane doe|acme (inc|corp|co)|your company name|seu nome aqui/.test(lower)) add('placeholder');
     if (/(ai[- ]generated|ai[- ]coded|ai[- ]built|ai[- ]made|vibe[- ]?cod|built (with|by) (claude|chatgpt|gpt|ai|cursor|lovable|bolt)|(generated|written|made|created) (by|with) (claude|chatgpt|gpt|ai|an ai)|(gerado|feito|criado|escrito|codificado) (por|com) (ia|inteligência artificial|chatgpt|claude))/.test(lower)) add('selfai');
-    if (/(what our (customers|users|clients) (are saying|say)|what people are saying|o que (nossos|os) (clientes|usuários) (estão dizendo|dizem)|loved by|trusted by|confiado por|testimonials|depoimentos)/.test(lower)) add('testimonials');
+    if (/(what our (customers|users|clients) (are saying|say)|what people are saying|o que (nossos|os) (clientes|usuários) (estão dizendo|dizem)|depoimentos de clientes)/.test(lower)) add('testimonials');
     var emojiAll = text.match(/[\\u{1F300}-\\u{1FAFF}\\u{2600}-\\u{27BF}]/gu);
     if (emojiAll && emojiAll.length >= 8) add('emojiMany');
     var anchors = document.querySelectorAll('a');
@@ -170,12 +170,12 @@ const DETECT_SCRIPT = `(function (limit) {
       if (/^(grid|inline-grid)$/.test(s2.display) && /^(\\S+ ){2}\\S+$/.test((s2.gridTemplateColumns || '').trim()) && e2.children.length >= 3 && e2.children.length % 3 === 0) grid3++;
     }
     if (btnGrad >= 2) add('gradButtons');
-    if (transAll >= 8) add('transitions');
+    if (transAll >= 25) add('transitions');
     if (anim >= 3) add('animations');
-    if (floatA >= 1) add('floating');
+    if (floatA >= 2) add('floating');
     if (gBorder >= 3) add('glassBorder');
     if (glassNav) add('glassNav');
-    if (grid3 >= 1) add('grid3');
+    if (grid3 >= 2) add('grid3');
 
     var navy = /rgb\\(\\s*(15,\\s*23,\\s*42|17,\\s*24,\\s*39|2,\\s*6,\\s*23|3,\\s*7,\\s*18|9,\\s*9,\\s*11|10,\\s*10,\\s*15|11,\\s*11,\\s*26|15,\\s*15,\\s*35)\\s*\\)/;
     if (navy.test(cs(document.documentElement).backgroundColor) || navy.test(cs(body).backgroundColor)) add('darkNavy');
