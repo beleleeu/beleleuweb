@@ -1,0 +1,352 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; form-action https://duckduckgo.com https://www.google.com https://www.bing.com https://search.brave.com;">
+  <title>Nova aba</title>
+  <style>
+    :root {
+      --bg: #f3f3f1;
+      --bg-2: #ebeae7;
+      --surface: #fbfbfa;
+      --line: #d6d6d2;
+      --text: #1b1d1f;
+      --muted: #666c72;
+      --accent: #0b7a5a;
+      --accent-soft: #dcefe8;
+      --shadow: 0 1px 0 rgba(20,24,28,.06);
+      --font: "Segoe UI", "SF Pro Text", -apple-system, "Helvetica Neue", Arial, sans-serif;
+    }
+    body.dark {
+      --bg: #000000;
+      --bg-2: #000000;
+      --surface: #0d0d0d;
+      --line: #242424;
+      --text: #ececec;
+      --muted: #a8a8a8;
+      --accent: #2fd29a;
+      --accent-soft: #0a2a20;
+      --shadow: 0 1px 0 rgba(0,0,0,.4);
+    }
+    body.wall-ink { --bg: #eef1f4; --bg-2: #dfe6ee; }
+    body.dark.wall-ink { --bg: #000; --bg-2: #000; }
+    body.wall-dusk { --bg: #f4efe9; --bg-2: #eadfce; }
+    body.dark.wall-dusk { --bg: #000; --bg-2: #000; }
+    body.wall-sand { --bg: #f4f2ec; --bg-2: #e8e2d3; }
+    body.dark.wall-sand { --bg: #000; --bg-2: #000; }
+
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; }
+    html { background: var(--bg); }
+    body {
+      font-family: var(--font);
+      color: var(--text);
+      background: var(--bg);
+      display: grid;
+      place-items: center;
+      min-height: 100vh;
+      padding: 24px 24px 12vh;
+      -webkit-font-smoothing: antialiased;
+    }
+    .page {
+      width: min(720px, 100%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 22px;
+    }
+    .clock {
+      font-size: 12px;
+      color: var(--muted);
+      min-height: 16px;
+    }
+    .brand {
+      margin: 0;
+      font-size: clamp(44px, 8vw, 72px);
+      font-weight: 600;
+      letter-spacing: -.03em;
+      color: var(--text);
+      background: none;
+      border: 0;
+      padding: 0;
+      cursor: pointer;
+      font-family: inherit;
+      line-height: 1.1;
+    }
+    .search-input:focus-visible { outline: 0; }
+    .brand:focus-visible, .shortcut:focus-visible, .egg-close:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 3px;
+    }
+    .search {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 8px 8px 22px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      box-shadow: var(--shadow);
+      transition: border-color .15s;
+    }
+    .search:focus-within { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+    .search-icon {
+      width: 16px;
+      height: 16px;
+      flex: none;
+      color: var(--muted);
+    }
+    .search-icon svg { width: 16px; height: 16px; display: block; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
+    .search-input {
+      flex: 1;
+      min-width: 0;
+      height: 44px;
+      border: 0;
+      outline: 0;
+      background: none;
+      color: var(--text);
+      font-size: 15px;
+      font-family: inherit;
+    }
+    .search-input::placeholder { color: var(--muted); }
+    .search-submit {
+      height: 44px;
+      padding: 0 20px;
+      border: 0;
+      border-radius: 999px;
+      background: var(--accent);
+      color: var(--surface);
+      font-size: 13px;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+    }
+    .search-submit:hover { filter: brightness(1.1); }
+
+    .shortcuts {
+      width: 100%;
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      margin-top: 14px;
+    }
+    .shortcut {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 6px;
+      gap: 4px;
+      padding: 16px;
+      min-height: 104px;
+      text-decoration: none;
+      color: inherit;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      position: relative;
+      overflow: hidden;
+      transition: border-color .16s ease, transform .16s ease, background .16s ease;
+    }
+    .shortcut::after {
+      content: "";
+      position: absolute; left: 16px; right: 16px; bottom: 0;
+      height: 2px; border-radius: 2px 2px 0 0;
+      background: var(--accent);
+      transform: scaleX(0); transform-origin: left;
+      transition: transform .22s ease;
+    }
+    .shortcut:hover { border-color: var(--accent); transform: translateY(-2px); }
+    .shortcut:hover::after { transform: scaleX(1); }
+    .shortcut-mark {
+      width: 32px; height: 32px; margin-bottom: auto;
+      border-radius: 9px;
+      display: grid; place-items: center;
+      background: var(--accent);
+      color: var(--surface);
+      font-size: 14px; font-weight: 700;
+    }
+    .shortcut-name { margin-top: 12px; font-size: 13.5px; font-weight: 600; letter-spacing: -.01em; }
+    .shortcut-host { font-size: 11.5px; color: var(--muted); }
+
+
+    .egg {
+      position: fixed;
+      inset: 0;
+      display: none;
+      place-items: center;
+      padding: 24px;
+      background: rgba(10,12,14,.35);
+    }
+    .egg.open { display: grid; }
+    .egg-card {
+      width: min(420px, 100%);
+      padding: 18px 18px 16px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      box-shadow: var(--shadow);
+    }
+    .egg-title { margin: 0; font-size: 16px; font-weight: 600; letter-spacing: -.01em; }
+    .egg-text { margin: 8px 0 14px; font-size: 12.5px; line-height: 1.7; color: var(--muted); }
+    .egg-close {
+      height: 30px; padding: 0 12px;
+      border-radius: 7px; border: 1px solid var(--line);
+      background: transparent; color: var(--text);
+      font-size: 12px; font-family: inherit; cursor: pointer;
+    }
+    .egg-close:hover { background: var(--accent-soft); }
+
+    body.glass { background: transparent; }
+    html:has(body.glass) { background: transparent; }
+    body.glass { --surface: rgba(255,255,255,.62); --line: rgba(0,0,0,.12); --shadow: inset 0 1px 0 rgba(255,255,255,.7); }
+    body.glass.dark { --surface: rgba(30,30,34,.5); --line: rgba(255,255,255,.14); --shadow: inset 0 1px 0 rgba(255,255,255,.12); }
+    body.glass .search, body.glass .shortcut, body.glass .egg-card {
+      -webkit-backdrop-filter: blur(30px) saturate(180%);
+      backdrop-filter: blur(30px) saturate(180%);
+    }
+
+    @media (max-width: 640px) {
+      .shortcuts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+  </style>
+</head>
+<body class="wall-paper">
+  <main class="page">
+    <div class="clock" id="clock" aria-live="polite"></div>
+
+    <button class="brand" id="brand" type="button" aria-label="beleleuweb" title="beleleuweb">beleleuweb</button>
+
+    <form class="search" id="searchForm" action="https://duckduckgo.com/" method="GET" role="search">
+      <span class="search-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.2 4.2"/></svg>
+      </span>
+      <input class="search-input" id="q" name="q" type="search"
+             placeholder="Pesquise na web ou digite um endereço" autocomplete="off" spellcheck="false" autofocus>
+      <button class="search-submit" type="submit">Buscar</button>
+    </form>
+
+    <nav class="shortcuts" id="shortcuts" aria-label="Atalhos">
+      <a class="shortcut" href="https://duckduckgo.com">
+        <span class="shortcut-mark">D</span>
+        <span class="shortcut-name">DuckDuckGo</span>
+        <span class="shortcut-host">duckduckgo.com</span>
+      </a>
+      <a class="shortcut" href="https://pt.wikipedia.org">
+        <span class="shortcut-mark">W</span>
+        <span class="shortcut-name">Wikipédia</span>
+        <span class="shortcut-host">pt.wikipedia.org</span>
+      </a>
+      <a class="shortcut" href="https://github.com">
+        <span class="shortcut-mark">G</span>
+        <span class="shortcut-name">GitHub</span>
+        <span class="shortcut-host">github.com</span>
+      </a>
+      <a class="shortcut" href="https://www.youtube.com">
+        <span class="shortcut-mark">Y</span>
+        <span class="shortcut-name">YouTube</span>
+        <span class="shortcut-host">youtube.com</span>
+      </a>
+    </nav>
+
+  </main>
+
+  <div class="egg" id="egg" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="eggTitle">
+    <div class="egg-card">
+      <h2 class="egg-title" id="eggTitle">beleleuweb</h2>
+      <p class="egg-text">Escrito por beleleu, em Electron. Você achou o clique triplo.</p>
+      <button class="egg-close" id="eggClose" type="button">Fechar</button>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      var params = new URLSearchParams(location.search);
+      var theme = params.get('theme');
+      var clockOn = params.get('clock') !== '0';
+      var wallpaper = params.get('wallpaper') || 'paper';
+
+      if (theme === 'dark') document.body.classList.add('dark');
+      if (params.get('glass') === '1') document.body.classList.add('glass');
+      document.body.classList.remove('wall-paper', 'wall-ink', 'wall-dusk', 'wall-sand');
+      document.body.classList.add('wall-' + (['paper','ink','dusk','sand'].indexOf(wallpaper) >= 0 ? wallpaper : 'paper'));
+
+      var clock = document.getElementById('clock');
+      function tick() {
+        if (!clockOn) { clock.textContent = ''; return; }
+        var d = new Date();
+        clock.textContent = d.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long' }) +
+          ' · ' + d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+      }
+      tick();
+      if (clockOn) setInterval(tick, 15000);
+
+      var engine = params.get('engine') || 'https://duckduckgo.com/?q=';
+      if (!/^https:\/\//.test(engine)) engine = 'https://duckduckgo.com/?q=';
+      try {
+        var sc = JSON.parse(params.get('sc') || '[]');
+        var nav = document.getElementById('shortcuts');
+        if (Array.isArray(sc) && sc.length) {
+          nav.textContent = '';
+          sc.slice(0, 12).forEach(function (x) {
+            if (!x || !/^https?:\/\//i.test(x.url)) return;
+            var a = document.createElement('a'); a.className = 'shortcut'; a.href = x.url;
+            var m = document.createElement('span'); m.className = 'shortcut-mark'; m.textContent = (x.label || '?').charAt(0).toUpperCase();
+            var n = document.createElement('span'); n.className = 'shortcut-name'; n.textContent = x.label;
+            var h = document.createElement('span'); h.className = 'shortcut-host';
+            try { h.textContent = new URL(x.url).hostname.replace(/^www\./, ''); } catch (err) {}
+            a.appendChild(m); a.appendChild(n); a.appendChild(h); nav.appendChild(a);
+          });
+        }
+      } catch (err) {}
+
+      var form = document.getElementById('searchForm');
+      var input = document.getElementById('q');
+      form.addEventListener('submit', function (e) {
+        var value = (input.value || '').trim();
+        if (!value) { e.preventDefault(); return; }
+        e.preventDefault();
+        var looksUrl = !/\s/.test(value) && (/^https?:\/\//i.test(value) || /^localhost(:\d+)?(\/.*)?$/i.test(value) || /^[\w-]+(\.[\w-]+)+(:\d+)?(\/.*)?$/.test(value));
+        if (looksUrl) {
+          location.href = /^https?:\/\//i.test(value) ? value : 'https://' + value;
+        } else {
+          location.href = engine + encodeURIComponent(value);
+        }
+      });
+
+      var brand = document.getElementById('brand');
+      var egg = document.getElementById('egg');
+      var eggClose = document.getElementById('eggClose');
+      var clicks = 0;
+      var timer = null;
+
+      function openEgg() {
+        egg.classList.add('open');
+        egg.setAttribute('aria-hidden', 'false');
+        eggClose.focus();
+      }
+      function closeEgg() {
+        egg.classList.remove('open');
+        egg.setAttribute('aria-hidden', 'true');
+        brand.focus();
+      }
+
+      brand.addEventListener('click', function () {
+        clicks += 1;
+        clearTimeout(timer);
+        timer = setTimeout(function () { clicks = 0; }, 900);
+        if (clicks >= 3) { clicks = 0; openEgg(); }
+      });
+      brand.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openEgg(); }
+      });
+      eggClose.addEventListener('click', closeEgg);
+      egg.addEventListener('click', function (e) { if (e.target === egg) closeEgg(); });
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && egg.classList.contains('open')) closeEgg();
+      });
+    })();
+  </script>
+</body>
+</html>

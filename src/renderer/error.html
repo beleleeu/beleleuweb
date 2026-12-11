@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Não foi possível abrir a página</title>
+<style>
+  body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;font:15px/1.5 "Segoe UI",system-ui,sans-serif;background:#f5f5f3;color:#1d1f23}
+  body.dark{background:#000;color:#ececec}
+  main{max-width:520px;padding:32px}
+  h1{font-size:22px;margin:0 0 8px}
+  p{margin:6px 0;opacity:.8}
+  code{word-break:break-all;opacity:.9}
+  a{display:inline-block;margin-top:18px;padding:9px 18px;border-radius:8px;background:#2b6cb0;color:#fff;text-decoration:none}
+</style>
+</head>
+<body>
+<main>
+  <h1>Não foi possível abrir a página</h1>
+  <p id="url"></p>
+  <p id="desc"></p>
+  <p>Verifique a conexão, o endereço digitado ou tente novamente.</p>
+  <a id="retry" href="#">Tentar novamente</a>
+</main>
+<script>
+  (function () {
+    var p = new URLSearchParams(location.search);
+    if (p.get('theme') === 'dark') document.body.classList.add('dark');
+    var u = p.get('u') || '';
+    var ok = /^https?:\/\//i.test(u);
+    document.getElementById('url').innerHTML = '';
+    var c = document.createElement('code'); c.textContent = u; document.getElementById('url').appendChild(c);
+    document.getElementById('desc').textContent = (p.get('d') || '').replace(/^net::/, '');
+    var a = document.getElementById('retry');
+    if (ok) a.href = u; else a.style.display = 'none';
+  })();
+</script>
+</body>
+</html>
