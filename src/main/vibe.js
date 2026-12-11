@@ -119,7 +119,7 @@ const DETECT_SCRIPT = `(function (limit) {
       var fs = parseFloat(st.fontSize);
       if (st.textTransform === 'uppercase' && fs <= 14 && (parseFloat(st.letterSpacing) > 0.6 || /mono|consolas|courier/.test((st.fontFamily || '').toLowerCase()))) eyebrows++;
     }
-    if (eyebrows >= 2) add('eyebrow');
+    
 
     var emojiRe = /[\\u{1F300}-\\u{1FAFF}\\u{2600}-\\u{27BF}\\u2728\\u26A1]/u;
     var eh = document.querySelectorAll('h1,h2,h3,h4,button,a[class*=btn],a[class*=button]');
@@ -170,7 +170,7 @@ const DETECT_SCRIPT = `(function (limit) {
       if (/^(grid|inline-grid)$/.test(s2.display) && /^(\\S+ ){2}\\S+$/.test((s2.gridTemplateColumns || '').trim()) && e2.children.length >= 3 && e2.children.length % 3 === 0) grid3++;
     }
     if (btnGrad >= 2) add('gradButtons');
-    if (transAll >= 25) add('transitions');
+    
     if (anim >= 3) add('animations');
     if (floatA >= 2) add('floating');
     if (gBorder >= 3) add('glassBorder');
